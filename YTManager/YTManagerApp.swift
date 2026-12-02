@@ -9,6 +9,7 @@ struct YTManagerApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .tint(Theme.red)
                 // Mỗi lần mở app: tự cập nhật số liệu tất cả kênh
                 .task {
                     store.pullSyncIfConfigured()

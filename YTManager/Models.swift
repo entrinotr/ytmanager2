@@ -131,6 +131,34 @@ enum Fmt {
         return f
     }()
 
+
+    private static let compact: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "vi_VN")
+        f.maximumFractionDigits = 1
+        f.minimumFractionDigits = 0
+        return f
+    }()
+
+    /// Số rút gọn cho thẻ nhỏ: 1,2K · 3,4 tr · 1,1 tỷ
+    static func short(_ n: Int64) -> String {
+        if n < 0 { return "—" }
+        let d = Double(n)
+        var v = d
+        var suffix = ""
+        if d >= 1e9 { v = d / 1e9; suffix = " tỷ" }
+        else if d >= 1e6 { v = d / 1e6; suffix = " tr" }
+        else if d >= 1e3 { v = d / 1e3; suffix = "K" }
+        else { return String(n) }
+        return (compact.string(from: NSNumber(value: v)) ?? String(v)) + suffix
+    }
+
+    static func shortSubs(_ c: Channel) -> String {
+        if c.hiddenSubs { return "Ẩn" }
+        return (c.approx ? "~" : "") + short(c.subscribers)
+    }
+
     static func num(_ n: Int64) -> String {
         n < 0 ? "—" : (nf.string(from: NSNumber(value: n)) ?? String(n))
     }

@@ -45,15 +45,17 @@ struct SettingsView: View {
                     }
                     .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                 } header: {
-                    Text("YouTube Data API key")
+                    Label("YouTube Data API key", systemImage: "key.fill")
                 } footer: {
                     Text("Bắt buộc để lấy số liệu kênh (miễn phí). Vào console.cloud.google.com → tạo project → bật “YouTube Data API v3” → Credentials → Create credentials → API key, rồi dán vào đây.")
                 }
 
-                Section("Cập nhật") {
+                Section {
                     Toggle("Tự động cập nhật khi mở app",
                            isOn: Binding(get: { store.autoRefreshEnabled },
                                          set: { store.autoRefreshEnabled = $0 }))
+                } header: {
+                    Label("Cập nhật số liệu", systemImage: "arrow.clockwise")
                 }
 
                 Section {
@@ -61,7 +63,7 @@ struct SettingsView: View {
                     Button("Xuất Excel (.csv)") { export(csv: true) }
                     Button("Sao lưu dữ liệu (.json)") { export(csv: false) }
                 } header: {
-                    Text("Xuất / sao lưu")
+                    Label("Xuất / sao lưu", systemImage: "square.and.arrow.up")
                 } footer: {
                     Text("Sau khi xuất, chọn “Lưu vào Tệp” hoặc Google Drive trong bảng chia sẻ. File có kèm key thì hãy giữ kín.")
                 }
@@ -79,7 +81,7 @@ struct SettingsView: View {
                         Button("Chọn thư mục Google Drive / iCloud…") { pickFolder = true; showPicker = true }
                     }
                 } header: {
-                    Text("Đồng bộ dữ liệu (Google Drive)")
+                    Label("Đồng bộ dữ liệu (Google Drive)", systemImage: "arrow.triangle.2.circlepath")
                 } footer: {
                     Text("Cài app Google Drive trên iPhone, bấm nút trên rồi chọn thư mục trong “Drive của tôi” (vd: YTManager — trùng thư mục bạn chọn bên Windows). App tự lưu bản sao (kênh + API key) vào đó sau mỗi thay đổi và tự lấy dữ liệu mới khi mở app. Chỉ gộp thêm kênh còn thiếu, không ghi đè kênh đang có.")
                 }
@@ -102,7 +104,7 @@ struct SettingsView: View {
                     Button("Chọn file .json từ Tệp / Drive…") { pickFolder = false; showPicker = true }
                     Button("Dán nội dung JSON từ bộ nhớ tạm") { importClipboard() }
                 } header: {
-                    Text("Nhập dữ liệu từ file sao lưu (.json)")
+                    Label("Nhập dữ liệu từ file sao lưu (.json)", systemImage: "square.and.arrow.down")
                 } footer: {
                     Text("Link Drive: mở file .json trong Drive → Chia sẻ → “Bất kỳ ai có đường liên kết” → Sao chép liên kết rồi dán vào ô trên. Hoặc dùng “Chọn file” để mở trực tiếp từ app Drive/Tệp. Dùng chung định dạng với bản Windows.")
                 }
