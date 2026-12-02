@@ -34,6 +34,7 @@ struct RootView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 20)
+                        Button("Nhập dữ liệu / Đồng bộ Google Drive") { showSettings = true }
                     }
                 } else {
                     Section("Mail quản lý") {

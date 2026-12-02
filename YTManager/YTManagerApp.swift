@@ -10,7 +10,10 @@ struct YTManagerApp: App {
             RootView()
                 .environmentObject(store)
                 // Mỗi lần mở app: tự cập nhật số liệu tất cả kênh
-                .task { await store.autoRefreshIfNeeded(force: true) }
+                .task {
+                    store.pullSyncIfConfigured()
+                    await store.autoRefreshIfNeeded(force: true)
+                }
                 // Quay lại app sau > 30 phút cũng tự cập nhật
                 .onChange(of: phase) { newPhase in
                     if newPhase == .active {

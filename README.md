@@ -30,5 +30,8 @@ Có tài khoản Apple Developer trả phí ($99/năm) thì hạn 1 năm.
 
 1. ⚙ **Cài đặt** → dán **YouTube Data API key** (miễn phí: console.cloud.google.com → bật YouTube Data API v3 → tạo API key).
 2. Bấm **＋** → dán link kênh (mỗi dòng 1 link) → nhập mail quản lý → Thêm.
-3. Chuyển dữ liệu từ máy tính: bên Windows **Cài đặt → Sao lưu (.json)** (tick kèm API key), gửi file lên Google Drive,
+3. **Đồng bộ Google Drive:** ⚙ Cài đặt → "Chọn thư mục Google Drive / iCloud…" → chọn **đúng thư mục Drive mà bản Windows đang dùng**
+   (cả hai dùng chung file `YTChannelManager-backup.json`). App tự lưu sau mỗi thay đổi và tự lấy dữ liệu mới khi mở.
+   Hoặc nhập 1 lần: dán link file .json trên Drive vào ô "Nhập từ link", hay "Chọn file .json…", hay "Dán nội dung JSON".
+4. Chuyển dữ liệu từ máy tính (cách thủ công): bên Windows **Cài đặt → Sao lưu (.json)** (tick kèm API key), gửi file lên Google Drive,
    trên iPhone **Cài đặt → Chọn file sao lưu (.json)** và chọn file đó.

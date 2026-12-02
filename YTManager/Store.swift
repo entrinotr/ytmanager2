@@ -1,6 +1,13 @@
 import Foundation
 import SwiftUI
 
+/// Hằng số dùng chung (nằm ngoài Store để dùng được từ luồng nền)
+enum SyncConst {
+    static let file = "YTChannelManager-backup.json"   // cùng tên file với bản Windows
+    static let bookmark = "syncBookmark"
+    static let name = "syncFolderName"
+}
+
 @MainActor
 final class Store: ObservableObject {
     @Published private(set) var data = AppData()
@@ -35,6 +42,7 @@ final class Store: ObservableObject {
         if let raw = try? enc.encode(data) {
             try? raw.write(to: fileURL, options: .atomic)
         }
+        scheduleSyncPush()
     }
 
     // MARK: - Truy vấn
@@ -288,5 +296,145 @@ final class Store: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ytmanager-kenh-\(stamp()).csv")
         try text.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+    // MARK: - Đồng bộ thư mục (Google Drive / iCloud Drive / OneDrive… qua app Tệp)
+
+    @Published var syncFolderName: String? = UserDefaults.standard.string(forKey: SyncConst.name)
+    @Published var syncStatus = ""
+
+    private func setSyncStatus(_ s: String) { syncStatus = s }
+
+    nonisolated private static func withFolder<T>(_ bookmark: Data, _ body: (URL) throws -> T) throws -> T {
+        var stale = false
+        let folder = try URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+        let ok = folder.startAccessingSecurityScopedResource()
+        defer { if ok { folder.stopAccessingSecurityScopedResource() } }
+        return try body(folder)
+    }
+
+    nonisolated static func writeBackup(bookmark: Data, data: AppData) throws {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let raw = try enc.encode(data)
+        try withFolder(bookmark) { (folder: URL) throws -> Void in
+            let f = folder.appendingPathComponent(SyncConst.file)
+            var coordErr: NSError?
+            var writeErr: Error?
+            NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: f, options: .forReplacing, error: &coordErr) { u in
+                do { try raw.write(to: u) } catch { writeErr = error }
+            }
+            if let e = coordErr { throw e }
+            if let e = writeErr { throw e }
+        }
+    }
+
+    nonisolated static func readBackup(bookmark: Data) throws -> Data? {
+        try withFolder(bookmark) { (folder: URL) throws -> Data? in
+            let f = folder.appendingPathComponent(SyncConst.file)
+            var coordErr: NSError?
+            var result: Data?
+            var readErr: Error?
+            NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: f, options: [], error: &coordErr) { u in
+                if FileManager.default.fileExists(atPath: u.path) {
+                    do { result = try Data(contentsOf: u) } catch { readErr = error }
+                }
+            }
+            if let e = coordErr { throw e }
+            if let e = readErr { throw e }
+            return result
+        }
+    }
+
+    private var syncBookmark: Data? { UserDefaults.standard.data(forKey: SyncConst.bookmark) }
+
+    private func scheduleSyncPush() {
+        guard let bm = syncBookmark else { return }
+        let snapshot = data
+        Task.detached { [weak self] in
+            do {
+                try Store.writeBackup(bookmark: bm, data: snapshot)
+                let f = DateFormatter()
+                f.dateFormat = "HH:mm dd/MM"
+                await self?.setSyncStatus("✓ Đã đồng bộ lúc " + f.string(from: Date()))
+            } catch {
+                await self?.setSyncStatus("⚠︎ Lỗi ghi vào thư mục đồng bộ: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Chọn thư mục đồng bộ: gộp dữ liệu đang có trong thư mục (nếu có) rồi mới bật tự động ghi.
+    func connectSyncFolder(_ url: URL) throws -> Int {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        let bm = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        var added = 0
+        if let raw = try Store.readBackup(bookmark: bm) {
+            added = try importJSON(raw)          // chưa bật đồng bộ nên chưa ghi đè gì lên Drive
+        }
+        UserDefaults.standard.set(bm, forKey: SyncConst.bookmark)
+        UserDefaults.standard.set(url.lastPathComponent, forKey: SyncConst.name)
+        syncFolderName = url.lastPathComponent
+        scheduleSyncPush()
+        return added
+    }
+
+    func disconnectSyncFolder() {
+        UserDefaults.standard.removeObject(forKey: SyncConst.bookmark)
+        UserDefaults.standard.removeObject(forKey: SyncConst.name)
+        syncFolderName = nil
+        syncStatus = ""
+    }
+
+    /// Lấy dữ liệu từ thư mục đồng bộ (gộp) rồi ghi lại bản mới nhất.
+    @discardableResult
+    func syncNow() throws -> Int {
+        guard let bm = syncBookmark else { throw YTError("Chưa chọn thư mục đồng bộ") }
+        var added = 0
+        if let raw = try Store.readBackup(bookmark: bm) { added = try importJSON(raw) }
+        scheduleSyncPush()
+        return added
+    }
+
+    func pullSyncIfConfigured() {
+        guard syncBookmark != nil else { return }
+        do { _ = try syncNow() } catch { syncStatus = "⚠︎ " + error.localizedDescription }
+    }
+
+    // MARK: - Nhập từ link Google Drive / văn bản
+
+    /// Đổi link chia sẻ Google Drive thành link tải trực tiếp.
+    static func directURL(_ text: String) -> URL? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        if t.contains("drive.google.com") || t.contains("docs.google.com") {
+            var id: String?
+            if let r = t.range(of: "/d/") {
+                id = String(t[r.upperBound...].prefix { $0 != "/" && $0 != "?" && $0 != "&" })
+            } else if let comps = URLComponents(string: t), let v = comps.queryItems?.first(where: { $0.name == "id" })?.value {
+                id = v
+            }
+            if let id = id, !id.isEmpty {
+                return URL(string: "https://drive.google.com/uc?export=download&id=\(id)")
+            }
+        }
+        return URL(string: t)
+    }
+
+    func importFromLink(_ text: String) async throws -> Int {
+        guard let url = Store.directURL(text) else { throw YTError("Link không hợp lệ") }
+        let result: (Data, URLResponse)
+        do {
+            result = try await URLSession.shared.data(from: url)
+        } catch {
+            throw YTError("Không tải được file: \(error.localizedDescription)")
+        }
+        let code = (result.1 as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            throw YTError("Không tải được file (mã \(code)). Kiểm tra file Drive đã chia sẻ “Bất kỳ ai có đường liên kết”.")
+        }
+        guard (try? JSONSerialization.jsonObject(with: result.0)) != nil else {
+            throw YTError("Link này không trả về file JSON — hãy chia sẻ file Drive ở chế độ “Bất kỳ ai có đường liên kết”.")
+        }
+        return try importJSON(result.0)
     }
 }
