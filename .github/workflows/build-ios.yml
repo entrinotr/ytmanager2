@@ -1,0 +1,59 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài XcodeGen
+        run: brew install xcodegen
+
+      - name: Tạo project Xcode
+        run: xcodegen generate
+
+      - name: Build (không ký)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project YTManager.xcodeproj \
+            -scheme YTManager \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 60
+
+      - name: Đóng gói .ipa
+        run: |
+          APP="build/Build/Products/Release-iphoneos/YTManager.app"
+          test -d "$APP"
+          rm -rf Payload YTManager.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry YTManager.ipa Payload
+          ls -la YTManager.ipa
+
+      - name: Lưu file .ipa (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTManager-ipa
+          path: YTManager.ipa
+
+      - name: Đăng lên Releases (tải về dễ hơn)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-ios
+          name: YT Manager (iOS) - bản mới nhất
+          body: "File .ipa chưa ký — cài bằng Sideloadly / AltStore."
+          files: YTManager.ipa
+          prerelease: true
